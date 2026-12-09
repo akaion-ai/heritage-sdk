@@ -15,7 +15,7 @@ import httpx
 
 from heritage_sdk.client import Heritage, HeritageError
 from heritage_sdk.connector import ConfigError, Connector, env, run
-from heritage_sdk import sim
+from heritage_sdk import sim, vault
 from heritage_sdk.connectors import REGISTRY
 
 
@@ -41,6 +41,9 @@ async def _main(a) -> dict:
             return {n: await run(sim.simulated(n), None, dry_run=True) for n in names}
         async with Heritage(env("HERITAGE_URL"), env("HERITAGE_KEY")) as h:
             return {n: await run(sim.simulated(n), h, read_documents=a.read_documents) for n in names}
+    if a.cmd == "vault":
+        async with Heritage(env("HERITAGE_URL"), env("HERITAGE_KEY")) as h:
+            return await vault.export(h, a.path)
     connector = sim.simulated(a.connector) if a.simulate else find(a.connector).from_env()
     if a.dry_run:
         return await run(connector, None, dry_run=True)
@@ -65,6 +68,8 @@ def main() -> None:
     d.add_argument("--only", nargs="+", metavar="CONNETTORE", help="solo questi")
     d.add_argument("--read-documents", action="store_true")
     d.add_argument("--dry-run", action="store_true")
+    v = sub.add_parser("vault", help="scrive le schede confermate in un vault Obsidian (cartella Heritage/)")
+    v.add_argument("path", help="la cartella del vault")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # una riga per richiesta è rumore

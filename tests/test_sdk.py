@@ -9,6 +9,7 @@ import pytest
 
 from heritage_sdk import Checkpoint, Connector, Heritage, Work, run, sim, verify_signature
 from heritage_sdk.client import hashlib, hmac
+from heritage_sdk.connector import ConfigError
 from heritage_sdk.connectors import REGISTRY
 from heritage_sdk.connectors._api import Api
 from heritage_sdk.connectors.folder import Folder
@@ -282,3 +283,53 @@ async def test_hubspot_moves_its_cursor_only_past_what_is_all_out():
     # a metà della coppia del 2 novembre il cursore resta al 1: ripartendo da lì non si perde il quarto
     assert [x.cursor for x in out if isinstance(x, Checkpoint)] == ["2026-11-01T10:00:00.000Z", "2026-11-02T10:00:00.000Z"]
 
+
+
+async def test_an_obsidian_vault_sends_only_what_its_owner_shares(tmp_path):
+    from heritage_sdk.connectors.obsidian import Obsidian
+    (tmp_path / ".obsidian").mkdir()
+    (tmp_path / ".obsidian" / "app.md").write_text("# impostazioni\n\nnon è una nota")
+    (tmp_path / "Lavoro").mkdir()
+    (tmp_path / "Heritage").mkdir()
+    (tmp_path / "Lavoro" / "tempra.md").write_text(
+        "---\ntags:\n  - heritage\n---\n# Tempra\n\nVedi [[Forno 2]] e chiedi a [[Mario Rossi|Mario]]. ![[foto.png]]\n")
+    (tmp_path / "Lavoro" / "idea.md").write_text("# Idea\n\nUn pensiero mio, con #heritagefuturo che non è il tag giusto.\n")
+    (tmp_path / "diario.md").write_text("# Diario\n\nPrivato.\n")
+    (tmp_path / "Heritage" / "scheda.md").write_text("# Scheda\n\n#heritage scritta da Heritage: non torna indietro.\n")
+
+    v = Obsidian(tmp_path, "Mario Rossi")
+    assert v.source == "obsidian-mario-rossi" and v.name == "Appunti di Mario Rossi"
+    docs = [x for x in await collect(v) if not isinstance(x, Checkpoint)]
+    assert [d.ref for d in docs] == ["Lavoro/tempra.md"]
+    assert "Vedi Forno 2 e chiedi a Mario." in docs[0].text and "[[" not in docs[0].text and "tags:" not in docs[0].text
+    assert docs[0].text.endswith("Collegato a: Forno 2, Mario Rossi, foto.png")
+
+    folder = [x.ref for x in await collect(Obsidian(tmp_path, "Mario Rossi", "cartella:Lavoro")) if not isinstance(x, Checkpoint)]
+    assert sorted(folder) == ["Lavoro/idea.md", "Lavoro/tempra.md"]
+    everything = [x.ref for x in await collect(Obsidian(tmp_path, "Mario Rossi", "tutto")) if not isinstance(x, Checkpoint)]
+    assert sorted(everything) == ["Lavoro/idea.md", "Lavoro/tempra.md", "diario.md"]  # mai Heritage/ né .obsidian/
+    with pytest.raises(ConfigError):
+        Obsidian(tmp_path, "Mario Rossi", "qualcosa")
+
+
+async def test_metrics_come_from_a_csv_as_they_are_exported(tmp_path):
+    from heritage_sdk.connectors.metrics import Metrics
+    f = tmp_path / "misure.csv"
+    f.write_text("\ufeffNome;Periodo;Valore;Unita\nFatturato;2026-11;1.250,50;€\nClienti acquisiti;2026-11;0;\n", encoding="utf-8")
+    facts = [x.wire() for x in await collect(Metrics(f)) if not isinstance(x, Checkpoint)]
+    assert facts == [
+        {"type": "metric", "ref": "Fatturato:2026-11", "name": "Fatturato", "value": 1250.5, "unit": "€", "period": "2026-11"},
+        {"type": "metric", "ref": "Clienti acquisiti:2026-11", "name": "Clienti acquisiti", "value": 0.0, "period": "2026-11"}]
+    f.write_text("nome,periodo\nFatturato,2026-11\n")
+    with pytest.raises(ConfigError, match="riga 2"):
+        await collect(Metrics(f))
+
+
+def test_a_confirmed_card_becomes_a_note_with_links():
+    from heritage_sdk import vault
+    text = vault.note({"titolo": "Cambio stampo: pressa 2", "stato": "confermata", "autore": "Dario Colombo",
+                       "sapere": "Cambio stampo", "passi": ["Scaldo lo stampo", "Serro le staffe"],
+                       "parametri": [{"nome": "Coppia", "valore": "300 Nm"}], "contesto": "A ogni cambio lotto", "errori": []})
+    assert "Insegnata da [[Dario Colombo]] · sapere: [[Cambio stampo]]" in text
+    assert "1. Scaldo lo stampo\n2. Serro le staffe" in text and "- **Coppia**: 300 Nm" in text and "Errori" not in text
+    assert vault._name("Cambio stampo: pressa 2/3") == "Cambio stampo  pressa 2 3"

@@ -1,4 +1,4 @@
-"""I cinque fatti che entrano in Heritage. `ref` è l'id nel sistema d'origine: rimandare lo stesso `ref` aggiorna,
+"""I sei fatti che entrano in Heritage. `ref` è l'id nel sistema d'origine: rimandare lo stesso `ref` aggiorna,
 non duplica. Le stringhe troppo lunghe si tagliano qui, così un campo sporco non fa rifiutare un lotto intero."""
 
 from dataclasses import asdict, dataclass, field
@@ -71,3 +71,18 @@ class MachineEvent(Fact):
     message: str = ""
     type = "machine_event"
     _max = {"machine": 80, "message": 300}
+
+
+@dataclass
+class Metric(Fact):
+    """Un numero dell'azienda in un periodo (fatturato del mese, clienti acquisiti…). Heritage ne tiene la serie nel
+    tempo. `period` è AAAA, AAAA-MM o AAAA-MM-GG; rimandare lo stesso `ref` corregge il valore."""
+    name: str = ""
+    value: float = 0.0
+    unit: str = ""
+    period: str = ""
+    type = "metric"
+    _max = {"name": 120, "unit": 20}
+
+    def wire(self) -> dict:
+        return super().wire() | {"value": self.value}  # zero è un valore, non un campo vuoto

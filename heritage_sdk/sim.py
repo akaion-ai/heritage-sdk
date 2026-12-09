@@ -26,6 +26,8 @@ from heritage_sdk.connectors.folder import Folder
 from heritage_sdk.connectors.git_repos import GitHub, GitLab
 from heritage_sdk.connectors.hubspot import HubSpot
 from heritage_sdk.connectors.itglue import ItGlue
+from heritage_sdk.connectors.metrics import Metrics
+from heritage_sdk.connectors.obsidian import Obsidian
 from heritage_sdk.connectors.odoo import Odoo, OdooCrm, OdooErp
 from heritage_sdk.connectors.wikis import Confluence, Notion
 
@@ -175,6 +177,33 @@ def _folder() -> Folder:
     return Folder(root)
 
 
+def _vault() -> Obsidian:
+    """Il vault di una persona inventata: una nota condivisa con il tag, una privata che non deve uscire."""
+    root = Path(tempfile.gettempdir()) / "heritage-sim-vault"
+    notes = {
+        "Lavoro/Cambio stampo.md": "---\ntags: [heritage, pressa]\n---\n# Cambio stampo sulla pressa 2\n\nPrima di tutto "
+                                   "si scalda lo stampo, vedi [[Forno 2]]. Per le staffe chiedere a [[Dario Colombo|Dario]].\n",
+        "Lavoro/Taratura.md": "# Taratura del calibro\n\nOgni lunedì, con il blocchetto da 25 mm. #heritage\n",
+        "Privato/Diario.md": "# Diario\n\nCose mie, che non riguardano l'azienda e non devono uscire dal vault.\n",
+        "Heritage/Scheda.md": "# Una scheda scritta da Heritage\n\nNon deve tornare indietro come appunto.\n",
+    }
+    for p, body in notes.items():
+        (root / p).parent.mkdir(parents=True, exist_ok=True)
+        (root / p).write_text(body, encoding="utf-8")
+        os.utime(root / p, (1_795_165_200, 1_795_165_200))
+    return Obsidian(root, "Persona di Prova")
+
+
+def _metrics() -> Metrics:
+    path = Path(tempfile.gettempdir()) / "heritage-sim-misure.csv"
+    rows = ["nome;periodo;valore;unita"]
+    for i, month in enumerate(("2026-07", "2026-08", "2026-09", "2026-10", "2026-11")):
+        rows += [f"Fatturato;{month};{180000 + i * 6500};€", f"Clienti acquisiti;{month};{3 + i % 3};",
+                 f"Commesse consegnate in ritardo;{month};{7 - i};"]
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return Metrics(path)
+
+
 def _odoo_client() -> Odoo:
     return Odoo("https://simulato.example", "officina", "sim", "sim", transport=httpx.MockTransport(_odoo))
 
@@ -189,6 +218,8 @@ SIMULATORS = {
     "confluence": lambda: Confluence(_api(_confluence)),
     "notion": lambda: Notion(_api(_notion)),
     "hubspot": lambda: HubSpot(_api(_hubspot)),
+    "obsidian": _vault,
+    "misure": _metrics,
 }
 
 
@@ -197,5 +228,5 @@ def simulated(source: str) -> Connector:
     if source not in SIMULATORS:
         raise ConfigError(f"{source} non ha una simulazione. Ce l'hanno: {', '.join(SIMULATORS)}")
     c = SIMULATORS[source]()
-    c.source, c.name = f"{c.source}-sim", f"{c.name} (simulato)"
+    c.source, c.name = f"{source}-sim", f"{c.name} (simulato)"
     return c

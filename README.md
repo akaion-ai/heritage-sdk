@@ -15,7 +15,7 @@ pip install git+https://github.com/akaion-ai/heritage-sdk
 
 Serve Python 3.11 o più recente; l'unica dipendenza è `httpx`.
 
-## I cinque fatti
+## I sei fatti
 
 | Classe         | Cos'è                                   | Cosa ne fa Heritage                                       |
 |----------------|-----------------------------------------|-----------------------------------------------------------|
@@ -24,6 +24,7 @@ Serve Python 3.11 o più recente; l'unica dipendenza è `httpx`.
 | `Work`         | un lavoro svolto (commessa, intervento) | ricalcola quanto spesso serve ogni sapere                 |
 | `Customer`     | un cliente                              | lo tiene come contesto                                    |
 | `MachineEvent` | un'anomalia di macchina                 | richiama la scheda con quella firma, o fa una domanda     |
+| `Metric`       | un numero in un periodo (fatturato…)    | ne tiene la serie nel tempo: Storia e quadro di Pharus    |
 
 Tre regole, garantite dal server e non dalla buona volontà di chi scrive il connettore:
 
@@ -69,6 +70,8 @@ Le credenziali del tuo sistema restano nel processo del connettore. A Heritage a
 | `confluence` | Confluence Cloud           | le pagine degli spazi scelti                   | `CONFLUENCE_URL` `CONFLUENCE_USER` `CONFLUENCE_TOKEN` (`CONFLUENCE_SPACES`) | simulato        |
 | `notion`     | Notion                     | le pagine condivise con l'integrazione         | `NOTION_TOKEN`                                                        | simulato              |
 | `cartella`   | una cartella .md / .txt    | un documento per file                          | `FOLDER_PATH` (`FOLDER_NAME`)                                         | cartella vera         |
+| `obsidian`   | il vault Obsidian di una persona | le note che la persona sceglie di condividere | `OBSIDIAN_VAULT` `OBSIDIAN_PERSON` (`OBSIDIAN_SHARE`)                 | vault vero            |
+| `misure`     | un CSV di numeri per periodo | fatturato, clienti acquisiti…: una serie per nome | `METRICS_CSV` (`METRICS_NAME`)                                     | file vero             |
 
 `python -m heritage_sdk list` li elenca. Sono scritti con le stesse classi che usi tu: sono anche gli esempi.
 
@@ -76,6 +79,17 @@ Stato onesto, nell'ultima colonna. «Simulato» vuol dire: scritto sulla documen
 contro la copia finta qui sotto, **non ancora contro un sistema vero**; la prima installazione vera può chiedere
 correzioni. Nessuno è ancora stato provato sull'installazione di un cliente. Odoo parla JSON-RPC, che Odoo toglie con
 la versione 22: prima di allora va aggiunto `/json/2`.
+
+## Obsidian: gli appunti di ognuno, e ritorno
+
+Un vault è una cartella di `.md`. Ogni persona lancia il connettore sul suo, con il suo nome: in Heritage diventa una
+sorgente a sé («Appunti di Mario Rossi»). Esce solo quello che la persona sceglie con `OBSIDIAN_SHARE`:
+`tag:heritage` (il valore di partenza: le note con `#heritage`), `cartella:Lavoro`, oppure `tutto`.
+
+```bash
+OBSIDIAN_VAULT=~/Vault OBSIDIAN_PERSON="Mario Rossi" heritage-sdk run obsidian --dry-run   # cosa uscirebbe
+heritage-sdk vault ~/Vault        # la strada inversa: le schede confermate in ~/Vault/Heritage/, con i collegamenti
+```
 
 ## Sistemi simulati
 

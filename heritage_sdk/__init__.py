@@ -6,4 +6,4 @@ from heritage_sdk.facts import Customer, Document, Fact, MachineEvent, Person, W
 
 __all__ = ["Heritage", "HeritageError", "verify_signature", "Checkpoint", "Connector", "run",
            "Customer", "Document", "Fact", "MachineEvent", "Person", "Work"]
-__version__ = "0.2.0"
+__version__ = "0.3.0"
