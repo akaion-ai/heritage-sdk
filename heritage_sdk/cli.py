@@ -15,6 +15,7 @@ import httpx
 
 from heritage_sdk.client import Heritage, HeritageError
 from heritage_sdk.connector import ConfigError, Connector, env, run
+from heritage_sdk import sim
 from heritage_sdk.connectors import REGISTRY
 
 
@@ -34,7 +35,13 @@ async def _main(a) -> dict:
     if a.cmd == "whoami":
         async with Heritage(env("HERITAGE_URL"), env("HERITAGE_KEY")) as h:
             return await h.whoami()
-    connector = find(a.connector).from_env()
+    if a.cmd == "demo":  # tutti i sistemi simulati, uno dopo l'altro
+        names = a.only or list(sim.SIMULATORS)
+        if a.dry_run:
+            return {n: await run(sim.simulated(n), None, dry_run=True) for n in names}
+        async with Heritage(env("HERITAGE_URL"), env("HERITAGE_KEY")) as h:
+            return {n: await run(sim.simulated(n), h, read_documents=a.read_documents) for n in names}
+    connector = sim.simulated(a.connector) if a.simulate else find(a.connector).from_env()
     if a.dry_run:
         return await run(connector, None, dry_run=True)
     async with Heritage(env("HERITAGE_URL"), env("HERITAGE_KEY")) as h:
@@ -52,8 +59,15 @@ def main() -> None:
     r.add_argument("--read-documents", action="store_true",
                    help="fa leggere subito al modello i documenti nuovi (una chiamata al modello per documento)")
     r.add_argument("--dry-run", action="store_true", help="legge il sistema e conta, senza mandare niente a Heritage")
+    r.add_argument("--simulate", action="store_true",
+                   help="al posto del sistema vero risponde la sua copia simulata: niente credenziali, dati inventati")
+    d = sub.add_parser("demo", help="un'azienda inventata intera: tutti i connettori contro i loro sistemi simulati")
+    d.add_argument("--only", nargs="+", metavar="CONNETTORE", help="solo questi")
+    d.add_argument("--read-documents", action="store_true")
+    d.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # una riga per richiesta è rumore
     try:
         print(json.dumps(asyncio.run(_main(a)), ensure_ascii=False, indent=2))
     except (ConfigError, HeritageError, httpx.HTTPError, OSError) as e:

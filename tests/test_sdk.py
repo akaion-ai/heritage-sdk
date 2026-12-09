@@ -5,10 +5,15 @@ import os
 import time
 
 import httpx
+import pytest
 
-from heritage_sdk import Checkpoint, Connector, Heritage, Work, run, verify_signature
+from heritage_sdk import Checkpoint, Connector, Heritage, Work, run, sim, verify_signature
 from heritage_sdk.client import hashlib, hmac
+from heritage_sdk.connectors import REGISTRY
+from heritage_sdk.connectors._api import Api
 from heritage_sdk.connectors.folder import Folder
+from heritage_sdk.connectors.git_repos import GitHub
+from heritage_sdk.connectors.hubspot import HubSpot
 from heritage_sdk.connectors.itglue import ItGlue, html_text, traits_text
 from heritage_sdk.connectors.odoo import Odoo, OdooCrm, OdooErp
 
@@ -214,3 +219,66 @@ def test_webhook_signature():
     assert not verify_signature("altro", f"t={ts},v1={sig}", body)
     assert not verify_signature("whsec_x", f"t={ts},v1={sig}", body, now=ts + 3600)  # vecchia: non si accetta
     assert not verify_signature("whsec_x", "robaccia", body)
+
+
+@pytest.mark.parametrize("source", list(sim.SIMULATORS))
+async def test_every_connector_runs_against_its_simulated_system(source):
+    assert set(sim.SIMULATORS) == set(REGISTRY)  # un connettore nuovo esce con la sua simulazione
+    c = sim.simulated(source)
+    assert c.source == f"{source}-sim" and c.name.endswith("(simulato)")
+    out = await collect(c)
+    facts = [x for x in out if not isinstance(x, Checkpoint)]
+    assert facts and all(f.wire()["ref"] and f.wire()["type"] for f in facts)
+    assert len({(f.type, f.ref) for f in facts}) == len(facts)
+    for d in (f for f in facts if f.type == "document"):
+        assert d.title and len(d.text) > 40 and "<p>" not in d.text
+    # dal cursore finale, niente di cambiato: non tornano né documenti né lavori
+    again = await collect(sim.simulated(source), [x.cursor for x in out if isinstance(x, Checkpoint)][-1])
+    assert not [x for x in again if not isinstance(x, Checkpoint) and x.type in ("document", "work")]
+    await c.close()
+
+
+async def test_a_repo_only_rereads_the_files_that_changed():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        seen.append(path)
+        if "/compare/" in path:
+            assert path.endswith("/compare/vecchio...nuovo")
+            return httpx.Response(200, json={"files": [{"filename": "a/uno.md", "status": "modified"},
+                                                       {"filename": "a/tolto.md", "status": "removed"},
+                                                       {"filename": "src/x.py", "status": "added"}]})
+        if "/commits/" in path:
+            return httpx.Response(200, json={"sha": "nuovo", "commit": {"committer": {"date": "2026-12-01T10:00:00Z"}}})
+        if "/contents/" in path:
+            assert req.headers["accept"] == "application/vnd.github.raw+json" and req.url.params["ref"] == "nuovo"
+            return httpx.Response(200, text="# Uno\n\nTesto.")
+        assert path == "/repos/o/r"
+        return httpx.Response(200, json={"default_branch": "main", "html_url": "https://github.com/o/r"})
+
+    gh = GitHub(Api("https://api.github.com", transport=httpx.MockTransport(handler)), "o/r")
+    out = await collect(gh, "vecchio")
+    assert [x.wire() for x in out[:-1]] == [{"type": "document", "ref": "a/uno.md", "title": "Uno", "text": "# Uno\n\nTesto.",
+                                             "url": "https://github.com/o/r/blob/main/a/uno.md", "folder": "a",
+                                             "updated_at": "2026-12-01T10:00:00Z"}]
+    assert out[-1].cursor == "nuovo" and not any("/git/trees/" in p for p in seen)
+    assert await collect(gh, "nuovo") == []  # stesso commit: non si chiede nemmeno l'elenco
+
+
+async def test_hubspot_moves_its_cursor_only_past_what_is_all_out():
+    stamps = ["2026-11-01T10:00:00.000Z"] * 2 + ["2026-11-02T10:00:00.000Z"] * 2
+    rows = [{"id": str(i), "properties": {"name": f"Cliente {i}", "hs_lastmodifieddate": t}} for i, t in enumerate(stamps)]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        start = int(body.get("after") or 0)
+        page = rows[start:start + 3]
+        nxt = {"paging": {"next": {"after": str(start + 3)}}} if start + 3 < len(rows) else {}
+        return httpx.Response(200, json={"results": page} | nxt)
+
+    out = await collect(HubSpot(Api("https://api.hubapi.com", transport=httpx.MockTransport(handler))))
+    assert [x.ref for x in out if not isinstance(x, Checkpoint)] == [f"companies:{i}" for i in range(4)]
+    # a metà della coppia del 2 novembre il cursore resta al 1: ripartendo da lì non si perde il quarto
+    assert [x.cursor for x in out if isinstance(x, Checkpoint)] == ["2026-11-01T10:00:00.000Z", "2026-11-02T10:00:00.000Z"]
+

@@ -58,19 +58,43 @@ Le credenziali del tuo sistema restano nel processo del connettore. A Heritage a
 
 ## I connettori che escono con l'SDK
 
-| Nome       | Sistema                 | Cosa porta                                   | Variabili                                                          |
-|------------|-------------------------|----------------------------------------------|--------------------------------------------------------------------|
-| `odoo-erp` | Odoo, gestionale        | ordini di lavoro finiti, fogli ore, dipendenti | `ODOO_URL` `ODOO_DB` `ODOO_USER` `ODOO_API_KEY`                  |
-| `odoo-crm` | Odoo, CRM               | aziende clienti, opportunità vinte           | le stesse                                                          |
-| `itglue`   | IT Glue                 | organizzazioni e documenti; mai password     | `ITGLUE_API_KEY` `ITGLUE_URL` (`ITGLUE_ORGS` `ITGLUE_FLEXIBLE_TYPES`) |
-| `cartella` | una cartella .md / .txt | un documento per file                        | `FOLDER_PATH` (`FOLDER_NAME`)                                      |
+| Nome         | Sistema                    | Cosa porta                                     | Variabili (tra parentesi le facoltative)                              | Provato su            |
+|--------------|----------------------------|------------------------------------------------|-----------------------------------------------------------------------|-----------------------|
+| `odoo-erp`   | Odoo, gestionale           | ordini di lavoro finiti, fogli ore, dipendenti | `ODOO_URL` `ODOO_DB` `ODOO_USER` `ODOO_API_KEY`                       | Odoo 18 vero, locale  |
+| `odoo-crm`   | Odoo, CRM                  | aziende clienti, opportunità vinte             | le stesse                                                             | Odoo 18 vero, locale  |
+| `hubspot`    | HubSpot                    | aziende clienti                                | `HUBSPOT_TOKEN` (`HUBSPOT_LIFECYCLE`)                                 | simulato              |
+| `itglue`     | IT Glue                    | organizzazioni e documenti; mai password       | `ITGLUE_API_KEY` `ITGLUE_URL` (`ITGLUE_ORGS` `ITGLUE_FLEXIBLE_TYPES`) | simulato              |
+| `github`     | un repo GitHub di procedure | un documento per file .md / .txt              | `GITHUB_REPO` (`GITHUB_TOKEN` `GITHUB_BRANCH` `GITHUB_PATH` `GITHUB_URL`) | GitHub vero, repo pubblico |
+| `gitlab`     | un repo GitLab di procedure | un documento per file .md / .txt              | `GITLAB_PROJECT` (`GITLAB_TOKEN` `GITLAB_BRANCH` `GITLAB_PATH` `GITLAB_URL`) | GitLab vero, repo pubblico |
+| `confluence` | Confluence Cloud           | le pagine degli spazi scelti                   | `CONFLUENCE_URL` `CONFLUENCE_USER` `CONFLUENCE_TOKEN` (`CONFLUENCE_SPACES`) | simulato        |
+| `notion`     | Notion                     | le pagine condivise con l'integrazione         | `NOTION_TOKEN`                                                        | simulato              |
+| `cartella`   | una cartella .md / .txt    | un documento per file                          | `FOLDER_PATH` (`FOLDER_NAME`)                                         | cartella vera         |
 
 `python -m heritage_sdk list` li elenca. Sono scritti con le stesse classi che usi tu: sono anche gli esempi.
 
-Stato onesto: tutti e quattro hanno i test contro sistemi finti e contro un Heritage vero. `odoo-erp` e `odoo-crm`
-sono stati provati anche contro un Odoo 18.0 vero, in locale, non ancora contro quello di un cliente. `itglue` **non è
-ancora stato provato contro un IT Glue vero**: è scritto sulla documentazione ufficiale. Odoo parla JSON-RPC, che Odoo toglie con
+Stato onesto, nell'ultima colonna. «Simulato» vuol dire: scritto sulla documentazione pubblica di quell'API e provato
+contro la copia finta qui sotto, **non ancora contro un sistema vero**; la prima installazione vera può chiedere
+correzioni. Nessuno è ancora stato provato sull'installazione di un cliente. Odoo parla JSON-RPC, che Odoo toglie con
 la versione 22: prima di allora va aggiunto `/json/2`.
+
+## Sistemi simulati
+
+Ogni connettore ha una copia finta del suo sistema, dentro l'SDK: stesso connettore, stesse chiamate, ma a rispondere
+è un'azienda inventata (Officina Esempio, lavorazione del vetro), la stessa in tutti i sistemi. Niente rete verso il
+sistema, niente credenziali.
+
+```bash
+python -m heritage_sdk run notion --simulate --dry-run    # cosa leggerebbe, senza mandare niente
+python -m heritage_sdk run odoo-erp --simulate            # lo manda al tuo Heritage
+python -m heritage_sdk demo                               # tutti, uno dopo l'altro
+```
+
+Serve per provare Heritage prima di avere le credenziali di un sistema, per una dimostrazione, e come esempio di
+cosa risponde ogni API quando scrivi un connettore tuo. I dati simulati entrano come sorgente `<nome>-sim` e in
+Heritage compaiono come «… (simulato)»: non si mischiano mai con quelli veri. Usali su un'azienda di prova.
+
+Un connettore nuovo esce con la sua simulazione: una funzione in `heritage_sdk/sim.py` che risponde come il sistema,
+e un test la fa girare.
 
 ## Leggere e ascoltare
 

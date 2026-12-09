@@ -1,6 +1,6 @@
 [project]
 name = "heritage-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Collega un sistema a Heritage: i cinque fatti in ingresso, gli eventi in uscita, il ciclo di sincronizzazione con ripresa."
 readme = "README.md"
 license = "Apache-2.0"
