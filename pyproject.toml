@@ -11,7 +11,7 @@ dependencies = ["httpx>=0.27,<1"]
 heritage-sdk = "heritage_sdk.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8,<9", "pytest-asyncio>=0.24,<1"]
+dev = ["pytest>=9.0.3,<10", "pytest-asyncio>=1.2,<2"]
 
 [build-system]
 requires = ["hatchling"]
