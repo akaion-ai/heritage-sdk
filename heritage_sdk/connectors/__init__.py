@@ -7,7 +7,8 @@ from heritage_sdk.connectors.itglue import ItGlue
 from heritage_sdk.connectors.metrics import Metrics
 from heritage_sdk.connectors.obsidian import Obsidian
 from heritage_sdk.connectors.odoo import OdooCrm, OdooErp
+from heritage_sdk.connectors.sibill import Sibill
 from heritage_sdk.connectors.wikis import Confluence, Notion
 
 REGISTRY = {c.source: c for c in (OdooErp, OdooCrm, HubSpot, ItGlue, GitHub, GitLab, Confluence, Notion, Folder,
-                                      Obsidian, Metrics)}
+                                      Obsidian, Metrics, Sibill)}

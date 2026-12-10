@@ -4,6 +4,8 @@ import json
 import os
 import time
 
+from datetime import date
+
 import httpx
 import pytest
 
@@ -333,3 +335,40 @@ def test_a_confirmed_card_becomes_a_note_with_links():
     assert "Insegnata da [[Dario Colombo]] · sapere: [[Cambio stampo]]" in text
     assert "1. Scaldo lo stampo\n2. Serro le staffe" in text and "- **Coppia**: 300 Nm" in text and "Errori" not in text
     assert vault._name("Cambio stampo: pressa 2/3") == "Cambio stampo  pressa 2 3"
+
+
+async def test_sibill_turns_documents_into_monthly_numbers():
+    from heritage_sdk.connectors.sibill import Sibill
+    from heritage_sdk.facts import Customer, Metric
+    eur = lambda n: {"amount": str(n)}  # noqa: E731
+    docs = [
+        {"type": "INVOICE", "direction": "ISSUED", "status": "SENT", "counterpart_name": "Rossi", "creation_date": "2026-10-03",
+         "net_amount": eur(1000), "flows": [{"payment_status": "TO_PAY", "amount": eur(1220)}]},
+        {"type": "INVOICE", "direction": "ISSUED", "status": "SENT", "counterpart_name": "Rossi", "creation_date": "2026-11-03",
+         "net_amount": eur(500), "flows": [{"payment_status": "PAID", "amount": eur(610)}]},
+        {"type": "CREDIT_NOTE", "direction": "ISSUED", "status": "SENT", "counterpart_name": "Rossi", "creation_date": "2026-11-09",
+         "net_amount": eur(100)},
+        {"type": "INVOICE", "direction": "ISSUED", "status": "DRAFT", "counterpart_name": "Bozza", "creation_date": "2026-11-10",
+         "net_amount": eur(9999)},
+        {"type": "BILL", "direction": "RECEIVED", "status": "RECEIVED", "counterpart_name": "Fornitore", "creation_date": "2026-11-12",
+         "gross_amount": eur(300), "flows": [{"payment_status": "TO_PAY", "amount": eur(300)}]},
+    ]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/companies":
+            return httpx.Response(200, json={"data": [{"id": "c1"}]})
+        if req.url.path == "/companies/c1/accounts":
+            return httpx.Response(200, json={"data": [{"currency": "EUR", "current_balance": eur(5000)},
+                                                      {"currency": "USD", "current_balance": eur(70)}]})
+        second = "cursor" in req.url.params  # due pagine: la seconda porta l'ultimo documento
+        return httpx.Response(200, json={"data": docs[4:] if second else docs[:4],
+                                         "page": {"has_next_page": not second, "cursor": "p2"}})
+
+    out = await collect(Sibill(Api("https://sibill.example", transport=httpx.MockTransport(handler))))
+    assert [c.name for c in out if isinstance(c, Customer)] == ["Rossi"]  # la bozza e il fornitore non sono clienti
+    got = {(m.name, m.period): m.value for m in out if isinstance(m, Metric)}
+    month = date.today().strftime("%Y-%m")
+    assert got == {("Fatture emesse", "2026-10"): 1000, ("Fatture emesse", "2026-11"): 400, ("Fatture ricevute", "2026-11"): 300,
+                   ("Clienti nuovi", "2026-10"): 1, ("Da incassare", month): 1220, ("Da pagare", month): 300,
+                   ("Saldo dei conti", month): 5000}
+    assert out[-1].cursor == "2026-11-12"

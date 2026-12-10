@@ -64,6 +64,7 @@ Le credenziali del tuo sistema restano nel processo del connettore. A Heritage a
 | `odoo-erp`   | Odoo, gestionale           | ordini di lavoro finiti, fogli ore, dipendenti | `ODOO_URL` `ODOO_DB` `ODOO_USER` `ODOO_API_KEY`                       | Odoo 18 vero, locale  |
 | `odoo-crm`   | Odoo, CRM                  | aziende clienti, opportunità vinte             | le stesse                                                             | Odoo 18 vero, locale  |
 | `hubspot`    | HubSpot                    | aziende clienti                                | `HUBSPOT_TOKEN` (`HUBSPOT_LIFECYCLE`)                                 | simulato              |
+| `sibill`     | Sibill                     | fatture emesse e ricevute, clienti nuovi, da incassare, saldo | `SIBILL_TOKEN` (`SIBILL_COMPANY`)                          | simulato              |
 | `itglue`     | IT Glue                    | organizzazioni e documenti; mai password       | `ITGLUE_API_KEY` `ITGLUE_URL` (`ITGLUE_ORGS` `ITGLUE_FLEXIBLE_TYPES`) | simulato              |
 | `github`     | un repo GitHub di procedure | un documento per file .md / .txt              | `GITHUB_REPO` (`GITHUB_TOKEN` `GITHUB_BRANCH` `GITHUB_PATH` `GITHUB_URL`) | GitHub vero, repo pubblico |
 | `gitlab`     | un repo GitLab di procedure | un documento per file .md / .txt              | `GITLAB_PROJECT` (`GITLAB_TOKEN` `GITLAB_BRANCH` `GITLAB_PATH` `GITLAB_URL`) | GitLab vero, repo pubblico |

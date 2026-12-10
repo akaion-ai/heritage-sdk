@@ -25,6 +25,7 @@ from heritage_sdk.connectors._api import Api
 from heritage_sdk.connectors.folder import Folder
 from heritage_sdk.connectors.git_repos import GitHub, GitLab
 from heritage_sdk.connectors.hubspot import HubSpot
+from heritage_sdk.connectors.sibill import Sibill
 from heritage_sdk.connectors.itglue import ItGlue
 from heritage_sdk.connectors.metrics import Metrics
 from heritage_sdk.connectors.obsidian import Obsidian
@@ -164,6 +165,19 @@ def _hubspot(req: httpx.Request) -> httpx.Response:
     return _json({"results": rows if gt < 1_795_000_000_000 else []})  # T0 in millisecondi sta sotto: al secondo giro niente
 
 
+def _sibill(req: httpx.Request) -> httpx.Response:
+    eur = lambda n: {"amount": str(n), "currency": "EUR"}  # noqa: E731
+    if req.url.path.endswith("/accounts"):
+        return _json({"data": [{"nickname": "Conto", "currency": "EUR", "current_balance": eur(18400)}]})
+    docs = [{"id": f"d{i}", "type": "INVOICE", "direction": "ISSUED", "status": "SENT", "counterpart_name": n,
+             "creation_date": f"2026-{9 + i % 3:02d}-10", "net_amount": eur(4000 + 500 * i),
+             "flows": [{"payment_status": "TO_PAY" if i == 2 else "PAID", "amount": eur(4880 + 610 * i)}]}
+            for i, (n, _, _) in enumerate(CUSTOMERS[:4])]
+    docs.append({"id": "b1", "type": "BILL", "direction": "RECEIVED", "status": "RECEIVED", "counterpart_name": "Fornitore Acciai",
+                 "creation_date": "2026-10-20", "net_amount": eur(2600), "flows": [{"payment_status": "TO_PAY", "amount": eur(3172)}]})
+    return _json({"data": docs, "page": {"has_next_page": False}})
+
+
 def _api(handler, url: str = "https://simulato.example") -> Api:
     return Api(url, transport=httpx.MockTransport(handler))
 
@@ -218,6 +232,7 @@ SIMULATORS = {
     "confluence": lambda: Confluence(_api(_confluence)),
     "notion": lambda: Notion(_api(_notion)),
     "hubspot": lambda: HubSpot(_api(_hubspot)),
+    "sibill": lambda: Sibill(_api(_sibill), "azienda-sim"),
     "obsidian": _vault,
     "misure": _metrics,
 }
